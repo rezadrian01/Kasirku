@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Order;
+use App\Support\OrderTotals;
 use Illuminate\Http\Request;
 use Mike42\Escpos\Printer;
 use Mike42\Escpos\PrintConnectors\FilePrintConnector;
@@ -10,91 +12,61 @@ class PrintController extends Controller
 {
     public function index(Request $request)
     {
-        // Check if request contains items (JSON) or text (query parameter)
-        if ($request->has('items')) {
-            $items = $request->input('items');
-            $paid = $request->input('paid', 0); // Get paid amount, default to 0
+        $validated = $request->validate([
+            'order_id' => 'required|integer|exists:orders,id',
+            'paid' => 'nullable|numeric|min:0',
+        ]);
 
-            // Validate items
-            if (empty($items) || !is_array($items)) {
-                return response()->json(['error' => 'Items array is required'], 400);
-            }
+        $order = Order::with(['orderItems.product', 'payment'])->findOrFail($validated['order_id']);
+        $paid = isset($validated['paid']) ? (float) $validated['paid'] : null;
 
-            // Validate paid amount
-            if ($paid <= 0) {
-                return response()->json(['error' => 'Paid amount is required and must be greater than 0'], 400);
-            }
-
-            // Format items to text with payment info
-            $formattedText = $this->formatItemsToText($items, $paid);
-            $result = $this->printReceipt($formattedText);
-        } else {
-            // Fallback to old method (text parameter)
-            $text = $request->query('text') ?? $request->get('text');
-
-            // Validate if text is empty
-            if (empty($text)) {
-                return response()->json(['error' => 'Text parameter or items array is required'], 400);
-            }
-
-            $result = $this->printReceipt($text);
-        }
+        $result = $this->printReceipt($this->formatOrderToText($order, $paid));
 
         if ($result['success']) {
             return response()->json(['message' => 'Print job initiated'], 200);
-        } else {
-            return response()->json(['error' => $result['message']], 500);
         }
+
+        return response()->json(['error' => $result['message']], 500);
     }
 
-    private function formatItemsToText($items, $paid = 0)
+    /**
+     * Build the receipt body from the stored order, never from client input,
+     * so the printed totals always match what was charged.
+     */
+    private function formatOrderToText(Order $order, ?float $paid): string
     {
         $formattedText = "";
-        $subtotal = 0;
 
-        // Format each item
-        foreach ($items as $item) {
-            $name = $item['name'] ?? '';
-            $quantity = $item['quantity'] ?? 1;
-            $price = $item['price'] ?? 0;
-            $totalPrice = $quantity * $price;
-
-            // Add to subtotal
-            $subtotal += $totalPrice;
-
-            // Format: Item Name (qty) | Total Price
-            $itemLine = $name . " (" . $quantity . "x)";
-            $priceFormatted = "Rp " . number_format($totalPrice, 0, ',', '.');
-
-            $formattedText .= $itemLine . "|" . $priceFormatted . "\n";
+        foreach ($order->orderItems as $item) {
+            $name = $item->product->name ?? 'Produk';
+            $formattedText .= $name . " (" . $item->quantity . "x)|" . $this->rupiah($item->subtotal) . "\n";
         }
 
-        // Calculate tax
-        $taxRate = config('pos.tax_rate');
-        $tax = $subtotal * $taxRate;
-        $total = $subtotal + $tax;
+        $totals = OrderTotals::fromSubtotal($order->orderItems->sum('subtotal'));
 
-        // Add summary to text
         $formattedText .= "SUMMARY\n";
-        $formattedText .= "Subtotal|Rp " . number_format($subtotal, 0, ',', '.') . "\n";
-        $formattedText .= "Pajak (" . ($taxRate * 100) . "%)|Rp " . number_format($tax, 0, ',', '.') . "\n";
-        $formattedText .= "TOTAL|Rp " . number_format($total, 0, ',', '.') . "\n";
+        $formattedText .= "Subtotal|" . $this->rupiah($totals->subtotal) . "\n";
+        $formattedText .= OrderTotals::taxLabel() . "|" . $this->rupiah($totals->tax) . "\n";
+        $formattedText .= "TOTAL|" . $this->rupiah($totals->total) . "\n";
 
-        // Add payment info if provided
-        if ($paid > 0) {
-            $change = $paid - $total;
+        if ($paid !== null && $paid > 0) {
             $formattedText .= "PAYMENT\n";
-            $formattedText .= "Bayar|Rp " . number_format($paid, 0, ',', '.') . "\n";
-            $formattedText .= "Kembali|Rp " . number_format($change, 0, ',', '.') . "\n";
+            $formattedText .= "Bayar|" . $this->rupiah($paid) . "\n";
+            $formattedText .= "Kembali|" . $this->rupiah(max(0, $paid - $totals->total)) . "\n";
         }
 
         return $formattedText;
     }
 
+    private function rupiah(float|int|string $amount): string
+    {
+        return "Rp " . number_format((float) $amount, 0, ',', '.');
+    }
+
     private function printReceipt($text)
     {
         try {
-            $connector = new FilePrintConnector("/dev/usb/lp0");
+            $connector = new FilePrintConnector(config('pos.printer.device'));
             $printer = new Printer($connector);
 
             // Header
@@ -126,7 +98,7 @@ class PrintController extends Controller
         // Logo or brand name
         $printer->setJustification(Printer::JUSTIFY_CENTER);
         $printer->selectPrintMode(Printer::MODE_DOUBLE_WIDTH | Printer::MODE_DOUBLE_HEIGHT);
-        $printer->text("KASIRKU\n");
+        $printer->text(mb_strtoupper(config('pos.store.name')) . "\n");
         $printer->selectPrintMode();
 
         // Tagline
@@ -135,9 +107,11 @@ class PrintController extends Controller
 
         // Store info
         $printer->setJustification(Printer::JUSTIFY_LEFT);
-        $printer->text("Alamat: Jl. Contoh No. 123\n");
-        $printer->text("Telp: (021) 1234-5678\n");
-        $printer->text("Email: info@kasirku.com\n");
+        foreach (['address' => 'Alamat', 'phone' => 'Telp', 'email' => 'Email'] as $key => $label) {
+            if ($value = config("pos.store.$key")) {
+                $printer->text("$label: $value\n");
+            }
+        }
 
         $printer->setJustification(Printer::JUSTIFY_CENTER);
         $printer->text("================================\n");
@@ -146,7 +120,7 @@ class PrintController extends Controller
         $printer->setJustification(Printer::JUSTIFY_LEFT);
         $datetime = new \DateTime('now', new \DateTimeZone('Asia/Jakarta'));
         $printer->text("Tanggal: " . $datetime->format('d/m/Y H:i:s') . " WIB\n");
-        $printer->text("Kasir: Admin\n");
+        $printer->text("Kasir: " . (auth()->user()?->name ?? '-') . "\n");
         $printer->text("--------------------------------\n\n");
     }
 
@@ -165,7 +139,6 @@ class PrintController extends Controller
         // Parse items with separator |
         $lines = explode("\n", $text);
         $summaryStarted = false;
-        $paymentStarted = false;
 
         foreach ($lines as $lineIndex => $line) {
             $line = trim($line);
@@ -180,7 +153,6 @@ class PrintController extends Controller
 
             // Check if payment section starts
             if ($line === "PAYMENT") {
-                $paymentStarted = true;
                 $printer->text("--------------------------------\n");
                 continue;
             }
@@ -203,13 +175,6 @@ class PrintController extends Controller
             }
         }
 
-        // Only show static payment info if no dynamic payment data was provided
-        if (!$paymentStarted) {
-            $printer->text("--------------------------------\n");
-            $this->printFormattedLine($printer, "Bayar:", "Rp  30,000");
-            $this->printFormattedLine($printer, "Kembali:", "Rp   2,500");
-        }
-
         $printer->text("--------------------------------\n\n");
     }
 
@@ -222,9 +187,9 @@ class PrintController extends Controller
         $printer->text("tidak dapat dikembalikan\n\n");
 
         // QR Code atau info tambahan
-        $printer->text("Follow us:\n");
-        $printer->text("@kasirku_official\n");
-        $printer->text("www.kasirku.com\n\n");
+        if ($footer = config('pos.store.footer')) {
+            $printer->text($footer . "\n\n");
+        }
 
         // Separator
         $printer->text("================================\n");
@@ -279,19 +244,5 @@ class PrintController extends Controller
 
             $printer->text($lastLine . str_repeat(' ', $spacesNeeded) . $price . "\n");
         }
-    }
-
-    private function formatMenuItem($item, $price, $width = 32)
-    {
-        $itemLength = strlen($item);
-        $priceLength = strlen($price);
-        $spacesNeeded = $width - $itemLength - $priceLength;
-
-        // Ensure minimum 1 space
-        if ($spacesNeeded < 1) {
-            $spacesNeeded = 1;
-        }
-
-        return $item . str_repeat(' ', $spacesNeeded) . $price;
     }
 }

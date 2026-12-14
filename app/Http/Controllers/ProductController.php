@@ -68,13 +68,6 @@ class ProductController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        abort(404, 'Not Found');
-    }
 
     /**
      * Store a newly created resource in storage.
@@ -114,21 +107,7 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', 'Product created successfully.');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        abort(404, 'Not Found');
-    }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
-    {
-        abort(404, 'Not Found');
-    }
 
     /**
      * Update the specified resource in storage.

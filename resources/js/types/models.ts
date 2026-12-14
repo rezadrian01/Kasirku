@@ -56,6 +56,7 @@ export interface Payment {
 
 export interface Order {
     id: number;
+    public_id: string;
     customer_name: string | null;
     table_number: number;
     status: 'pending' | 'completed' | 'cancelled';

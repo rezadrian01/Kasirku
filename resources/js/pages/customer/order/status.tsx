@@ -19,7 +19,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
     useEffect(() => {
         const interval = setInterval(async () => {
             try {
-                const response = await fetch(`/order/${order.id}/check`);
+                const response = await fetch(`/order/${order.public_id}/check`);
                 if (response.ok) {
                     const data = await response.json();
                     setOrder(data.order);
@@ -30,7 +30,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
         }, 10000); // Poll every 10 seconds
 
         return () => clearInterval(interval);
-    }, [order.id]);
+    }, [order.public_id]);
 
     // Format currency
     const formatCurrency = (amount: number) => {
@@ -60,7 +60,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
 
     // Calculate totals
     const getTotalPrice = () => {
-        return order.order_items.reduce((total, item) => total + item.product.price * item.quantity, 0);
+        return order.order_items.reduce((total, item) => total + Number(item.subtotal), 0);
     };
 
     const getTotalItems = () => {
@@ -71,7 +71,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
     const handleRefresh = async () => {
         setIsRefreshing(true);
         try {
-            const response = await fetch(`/order/${order.id}/check`);
+            const response = await fetch(`/order/${order.public_id}/check`);
             if (response.ok) {
                 const data = await response.json();
                 setOrder(data.order);

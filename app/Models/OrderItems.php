@@ -10,7 +10,7 @@ class OrderItems extends Model
 {
     /** @use HasFactory<\Database\Factories\OrderItemsFactory> */
     use HasFactory;
-    protected $guarded = ['id', 'created_at', 'updated_at'];
+    protected $fillable = ['order_id', 'product_id', 'quantity', 'notes', 'price', 'subtotal'];
 
     public function order(): BelongsTo
     {

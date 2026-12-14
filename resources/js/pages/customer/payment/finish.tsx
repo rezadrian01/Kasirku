@@ -5,18 +5,20 @@ import { CheckCircle } from 'lucide-react';
 import { useEffect } from 'react';
 
 interface Props {
-    order_id: string;
+    order_id: string | null;
     status: string;
 }
 
-export default function PaymentFinish({ order_id, status }: Props) {
+export default function PaymentFinish({ order_id }: Props) {
     useEffect(() => {
         // Clear cart after successful payment
         localStorage.removeItem('kasirku_cart');
     }, []);
 
     const goToOrderStatus = () => {
-        router.visit(`/order/${order_id}/status`);
+        if (order_id) {
+            router.visit(`/order/${order_id}/status`);
+        }
     };
 
     const goHome = () => {
@@ -38,9 +40,11 @@ export default function PaymentFinish({ order_id, status }: Props) {
                     <p className="text-muted-foreground">Terima kasih! Pembayaran Anda telah berhasil diproses. Pesanan Anda sedang dipersiapkan.</p>
 
                     <div className="space-y-2">
-                        <Button className="w-full" onClick={goToOrderStatus}>
-                            Lihat Status Pesanan
-                        </Button>
+                        {order_id && (
+                            <Button className="w-full" onClick={goToOrderStatus}>
+                                Lihat Status Pesanan
+                            </Button>
+                        )}
                         <Button variant="outline" className="w-full" onClick={goHome}>
                             Kembali ke Beranda
                         </Button>

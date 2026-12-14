@@ -10,7 +10,14 @@ class Payment extends Model
 {
     /** @use HasFactory<\Database\Factories\PaymentFactory> */
     use HasFactory;
-    protected $guarded = ['id', 'created_at', 'updated_at'];
+    protected $fillable = ['order_id', 'amount', 'status', 'payment_method', 'transaction_id', 'paid_at', 'notes'];
+
+    protected function casts(): array
+    {
+        return [
+            'paid_at' => 'datetime',
+        ];
+    }
 
     public function order(): BelongsTo
     {

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Midtrans\Config;
+use Midtrans\Notification;
 use Midtrans\Snap;
 
 class MidtransService
@@ -21,5 +22,14 @@ class MidtransService
     public function createSnapToken(array $params): string
     {
         return Snap::getSnapToken($params);
+    }
+
+    /**
+     * Read an incoming notification. The SDK verifies it by fetching the
+     * transaction status from Midtrans rather than trusting the POST body.
+     */
+    public function notification(): object
+    {
+        return new Notification();
     }
 }

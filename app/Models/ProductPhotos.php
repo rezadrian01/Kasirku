@@ -10,7 +10,7 @@ class ProductPhotos extends Model
 {
     /** @use HasFactory<\Database\Factories\ProductPhotosFactory> */
     use HasFactory;
-    protected $guarded = ['id', 'created_at', 'updated_at'];
+    protected $fillable = ['product_id', 'url', 'is_primary'];
     protected $casts = ['is_primary' => 'boolean'];
 
     public function product(): BelongsTo
