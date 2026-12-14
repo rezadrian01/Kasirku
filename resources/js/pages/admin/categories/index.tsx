@@ -258,7 +258,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                                     </div>
 
                                     {category.products_count > 0 && (
-                                        <p className="rounded bg-amber-50 p-2 text-xs text-amber-600">⚠️ Cannot delete category with products</p>
+                                        <p className="rounded bg-amber-50 p-2 text-xs text-amber-600">Cannot delete category with products</p>
                                     )}
                                 </div>
                             </CardContent>

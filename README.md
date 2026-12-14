@@ -1,4 +1,4 @@
-# 🍽️ Kasirku - Point of Sale (POS) System
+# Kasirku - Point of Sale (POS) System
 
 **Kasirku** is a modern Point of Sale (POS) system specifically designed for restaurants and cafes. Built with cutting-edge web technologies to provide a seamless experience for both customers and administrators.
 
@@ -7,9 +7,9 @@
 ![React](https://img.shields.io/badge/React-19.x-blue.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)
 
-## ✨ Key Features
+## Key Features
 
-### 🛍️ Customer Interface
+### Customer Interface
 
 - **Digital Menu**: Interactive product catalog with photos and descriptions
 - **Smart Cart**: Shopping cart with persistent storage
@@ -17,7 +17,7 @@
 - **Infinite Scroll**: Automatic product loading on scroll
 - **Mobile Responsive**: Optimized for all devices
 
-### 💳 Payment System
+### Payment System
 
 - **Midtrans Integration**: Trusted payment gateway for Indonesia
 - **Multiple Payment Methods**: Support for various digital payment methods
@@ -25,14 +25,14 @@
 - **Real-time Status**: Real-time payment status updates
 - **Payment Webhook**: Automatic notifications from payment gateway
 
-### 📱 Order Management
+### Order Management
 
 - **Real-time Order Tracking**: Customers can track order status
 - **Order Status Updates**: Pending → Completed → Ready for pickup
 - **Digital Receipt**: Digital receipt that customers can save
 - **Table Management**: Table number system for dine-in orders
 
-### 🔧 Admin Dashboard
+### Admin Dashboard
 
 - **Product Management**: CRUD operations for products with multi-photo upload
 - **Category Management**: Product organization by categories
@@ -40,13 +40,13 @@
 - **Payment Tracking**: Monitor payments and reconciliation
 - **Receipt Printing**: Print thermal receipts for customers
 
-### 🖨️ Printing System
+### Printing System
 
 - **Thermal Printer Support**: Integration with ESC/POS thermal printers
 - **Custom Receipt Format**: Customizable receipt layout
 - **Auto Print**: Automatic printing after order completion
 
-## 📸 Screenshots
+## Screenshots
 
 ### Customer Interface
 
@@ -66,7 +66,7 @@ _Digital menu with product catalog, checkout page with tax calculation, and real
 
 _Admin products management dashboard for managing inventory and orders_
 
-## 🏗️ Tech Stack
+## Tech Stack
 
 ### Backend
 
@@ -92,7 +92,7 @@ _Admin products management dashboard for managing inventory and orders_
 - **ESLint & Prettier** - JavaScript/TypeScript linting and formatting
 - **Pest** - PHP testing framework
 
-## 🚀 Installation
+## Installation
 
 ### Prerequisites
 
@@ -172,7 +172,7 @@ npm run dev
 
 The application will be available at `http://localhost:8000`
 
-## 📖 Usage Guide
+## Usage Guide
 
 ### Customer Flow
 
@@ -190,7 +190,7 @@ The application will be available at `http://localhost:8000`
 4. **Monitor Orders**: View and update order status
 5. **Print Receipt**: Print receipts for customers
 
-## 🔧 Configuration
+## Configuration
 
 ### Midtrans Setup
 
@@ -221,7 +221,7 @@ MIDTRANS_CLIENT_KEY=your-client-key
 MIDTRANS_IS_PRODUCTION=false
 ```
 
-## 🧪 Testing
+## Testing
 
 ```bash
 # Run PHP tests
@@ -237,7 +237,7 @@ npm run test
 npm run types
 ```
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 kasirku/
@@ -261,7 +261,7 @@ kasirku/
 └── public/                     # Public assets
 ```
 
-## 🤝 Contributing
+## Contributing
 
 We warmly welcome contributions! Please follow these steps:
 
@@ -278,7 +278,7 @@ We warmly welcome contributions! Please follow these steps:
 - Ensure all tests pass before submitting PR
 - Write descriptive commit messages
 
-## 🐛 Bug Reports & Feature Requests
+## Bug Reports & Feature Requests
 
 If you find a bug or want to request a new feature:
 
@@ -286,11 +286,11 @@ If you find a bug or want to request a new feature:
 2. If it doesn't exist, create a new issue with the appropriate template
 3. Provide detailed information and reproduction steps for bugs
 
-## 📄 License
+## License
 
 This project uses the [MIT License](LICENSE.md). You are free to use, modify, and distribute this project according to the license terms.
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - [Laravel](https://laravel.com) - Amazing PHP framework
 - [React](https://reactjs.org) - The best UI library
@@ -299,13 +299,13 @@ This project uses the [MIT License](LICENSE.md). You are free to use, modify, an
 - [Midtrans](https://midtrans.com) - Indonesian payment gateway
 - [Inertia.js](https://inertiajs.com) - Modern monolith approach
 
-## 👨‍💻 Author
+## Author
 
 **Reza Adrian**
 
 - GitHub: [@rezadrian01](https://github.com/rezadrian01)
 
-## 📞 Support
+## Support
 
 If you need help or have questions:
 
@@ -314,6 +314,6 @@ If you need help or have questions:
 
 ---
 
-⭐ Don't forget to star this repository if it's helpful!
+Don't forget to star this repository if it's helpful!
 
-**Made with ❤️ for Indonesian F&B industry**
+**Made for Indonesian F&B industry**
