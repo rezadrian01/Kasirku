@@ -23,7 +23,9 @@ class DashboardController extends Controller
             'cancelled' => (int) ($ordersByStatus['cancelled'] ?? 0),
         ];
 
+        // Cancelled orders were never sold, so they don't count toward top products.
         $topProducts = OrderItems::selectRaw('product_id, SUM(quantity) as total_quantity, SUM(subtotal) as total_revenue')
+            ->whereHas('order', fn ($query) => $query->where('status', '!=', 'cancelled'))
             ->groupBy('product_id')
             ->orderByDesc('total_quantity')
             ->with('product:id,name')

@@ -35,9 +35,9 @@ class CustomerController extends Controller
 
     $categories = Category::all();
 
-    // Return JSON for AJAX requests (infinite scroll) - hanya untuk request dengan page parameter.
+    // Return JSON for AJAX requests that ask for a page (filtering and infinite scroll).
     // Exclude Inertia visits (X-Inertia header) since axios also sets X-Requested-With.
-    if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax()) && $request->has('page') && $request->page > 1) {
+    if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->ajax()) && $request->has('page')) {
       return response()->json([
         'products' => $products->items(),
         'pagination' => [

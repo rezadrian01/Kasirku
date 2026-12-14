@@ -5,18 +5,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { TAX_RATE } from '@/lib/constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import {
     Calendar,
     CreditCard,
     EditIcon,
     EyeIcon,
-    FileText,
     ImageIcon,
     Minus,
     Package,
@@ -53,12 +51,9 @@ interface Payment {
 interface Order {
     id: number;
     customer_name: string;
-    customer_phone: string | null;
-    customer_email: string | null;
     total_amount: number;
     status: string;
-    order_type: string;
-    notes: string | null;
+    order_type: 'admin' | 'customer';
     created_at: string;
     order_items: OrderItem[];
     payment: Payment;
@@ -126,6 +121,24 @@ const statusConfig = {
     cancelled: { label: 'Cancelled', variant: 'destructive' as const },
 };
 
+/**
+ * Turn a JSON error response (Laravel validation or our own { message })
+ * into one message per field, with "general" for anything not tied to a field.
+ */
+function flattenErrors(data: { message?: string; errors?: Record<string, string | string[]> }, fallback: string): Record<string, string> {
+    const flat: Record<string, string> = {};
+
+    for (const [field, value] of Object.entries(data.errors ?? {})) {
+        flat[field] = Array.isArray(value) ? value[0] : value;
+    }
+
+    if (Object.keys(flat).length === 0) {
+        flat.general = data.message || fallback;
+    }
+
+    return flat;
+}
+
 const paymentStatusConfig = {
     pending: { label: 'Pending', variant: 'secondary' as const },
     completed: { label: 'Completed', variant: 'default' as const },
@@ -135,6 +148,7 @@ const paymentStatusConfig = {
 export default function OrdersIndex({ orders, products, filters }: Props) {
     // State
     const [ordersList, setOrdersList] = useState<Order[]>(orders.data || []);
+    const [printMessage, setPrintMessage] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState(filters?.search || '');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>(filters?.status || '');
@@ -143,7 +157,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-    const [orderToPrint, setOrderToPrint] = useState<Order | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -306,14 +319,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
         loadInitialData();
     }, [debouncedSearchTerm, statusFilter]);
 
-    // Auto print order when orderToPrint is set
-    useEffect(() => {
-        if (orderToPrint) {
-            handlePrint(orderToPrint);
-            setOrderToPrint(null); // Reset after printing
-        }
-    }, [orderToPrint]);
-
     // Reset form
     const resetForm = () => {
         setFormData({
@@ -435,51 +440,19 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
             });
 
             if (response.ok) {
-                console.log('Order created successfully');
                 setIsCreateModalOpen(false);
 
-                // Create a mock order for printing based on cart data
-                const mockOrder: Order = {
-                    id: Date.now(), // temporary ID
-                    customer_name: formData.customer_name,
-                    customer_phone: null, // Not stored in database
-                    customer_email: null, // Not stored in database
-                    total_amount: getTotalAmount(),
-                    status: formData.status || 'pending',
-                    order_type: 'admin',
-                    notes: null, // Not stored in database
-                    created_at: new Date().toISOString(),
-                    order_items: cart.map((item, index) => ({
-                        id: index + 1,
-                        product: {
-                            id: item.product.id,
-                            name: item.product.name,
-                            photos: item.product.photos.map((p) => ({ id: p.id, url: p.url })),
-                        },
-                        quantity: item.quantity,
-                        price: item.product.price,
-                        subtotal: item.subtotal,
-                    })),
-                    payment: {
-                        id: Date.now(),
-                        method: formData.payment_method,
-                        status: 'completed',
-                        amount: getTotalAmount(),
-                        transaction_id: `TXN-${Date.now()}`,
-                        paid_at: new Date().toISOString(),
-                    },
-                };
-
-                // Set order to print
-                setOrderToPrint(mockOrder);
+                // Print the receipt for the order the server just stored, then
+                // reload. Awaiting first keeps the reload from cancelling it.
+                const created = await response.json();
+                await printReceipt(created.order_id, getTotalAmount());
                 resetForm();
 
                 // Reload to get updated data
                 window.location.reload();
             } else {
                 const errorData = await response.json();
-                console.error('Order creation failed:', errorData);
-                setErrors(errorData.errors || { general: 'Failed to create order' });
+                setErrors(flattenErrors(errorData, 'Failed to create order'));
             }
         } catch (error) {
             console.error('Network error:', error);
@@ -511,7 +484,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
             });
 
             if (response.ok) {
-                console.log('Order updated successfully');
                 setIsEditModalOpen(false);
                 setSelectedOrder(null);
                 resetForm();
@@ -520,8 +492,7 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                 window.location.reload();
             } else {
                 const errorData = await response.json();
-                console.error('Order update failed:', errorData);
-                setErrors(errorData.errors || { general: 'Failed to update order' });
+                setErrors(flattenErrors(errorData, 'Failed to update order'));
             }
         } catch (error) {
             console.error('Network error:', error);
@@ -536,6 +507,7 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
         if (!selectedOrder) return;
 
         setIsLoading(true);
+        setErrors({});
 
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -551,41 +523,26 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
             });
 
             if (response.ok) {
-                console.log('Order deleted successfully');
                 setIsDeleteModalOpen(false);
                 setSelectedOrder(null);
 
                 // Reload to get updated data
                 window.location.reload();
             } else {
-                console.error('Order deletion failed:', response.status);
+                const errorData = await response.json().catch(() => ({}));
+                setErrors(flattenErrors(errorData, 'Failed to delete order'));
             }
-        } catch (error) {
-            console.error('Network error:', error);
+        } catch {
+            setErrors({ general: 'Network error occurred' });
         } finally {
             setIsLoading(false);
         }
     };
 
-    // Handle status update
-    const handleStatusUpdate = (orderId: number, newStatus: string) => {
-        router.post(
-            `/admin/orders/${orderId}/status`,
-            {
-                status: newStatus,
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    router.reload({ only: ['orders'] });
-                },
-            },
-        );
-    };
-
     // Open edit modal
     const openEditModal = (order: Order) => {
         setSelectedOrder(order);
+        setErrors({});
         setFormData({
             customer_name: order.customer_name,
             payment_method: order.payment.method,
@@ -599,19 +556,19 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
     // Open view modal
     const openViewModal = (order: Order) => {
         setSelectedOrder(order);
+        setPrintMessage(null);
         setIsViewModalOpen(true);
     };
 
     // Open delete modal
     const openDeleteModal = (order: Order) => {
         setSelectedOrder(order);
+        setErrors({});
         setIsDeleteModalOpen(true);
     };
 
     // Handle print order
-    const handlePrint = async (order: Order) => {
-        const paid = order.payment?.amount || order.total_amount || 0;
-
+    const printReceipt = async (orderId: number, paid: number): Promise<boolean> => {
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -623,20 +580,19 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                     'X-CSRF-TOKEN': csrfToken,
                     'X-Requested-With': 'XMLHttpRequest',
                 },
-                body: JSON.stringify({
-                    order_id: order.id,
-                    paid: paid,
-                }),
+                body: JSON.stringify({ order_id: orderId, paid }),
             });
 
-            if (response.ok) {
-                console.log('Print request successful');
-            } else {
-                console.error('Print request failed:', response.statusText);
-            }
-        } catch (error) {
-            console.error('Error printing order:', error);
+            return response.ok;
+        } catch {
+            return false;
         }
+    };
+
+    const handlePrint = async (order: Order) => {
+        setPrintMessage(null);
+        const ok = await printReceipt(order.id, order.payment?.amount || order.total_amount || 0);
+        setPrintMessage(ok ? 'Receipt sent to the printer.' : 'Printing failed. Check that the printer is connected.');
     };
 
     return (
@@ -838,6 +794,7 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                             </div>
 
                             {errors.items && <p className="text-sm text-red-600">{errors.items}</p>}
+                            {errors.general && <p className="text-sm text-red-600">{errors.general}</p>}
 
                             <DialogFooter>
                                 <Button variant="outline" onClick={() => setIsCreateModalOpen(false)} disabled={isLoading}>
@@ -884,7 +841,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                                 </div>
                                 <div className="space-y-1">
                                     <p className="text-sm font-medium">{order.customer_name}</p>
-                                    {order.customer_phone && <p className="text-xs text-muted-foreground">{order.customer_phone}</p>}
                                     <p className="text-lg font-semibold text-green-600">{formatCurrency(order.total_amount)}</p>
                                 </div>
                             </CardHeader>
@@ -1044,21 +1000,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                                             </div>
                                         </CardContent>
                                     </Card>
-
-                                    {/* Notes */}
-                                    {selectedOrder.notes && (
-                                        <Card className="mt-4">
-                                            <CardHeader>
-                                                <CardTitle className="flex items-center">
-                                                    <FileText className="mr-2 h-5 w-5" />
-                                                    Order Notes
-                                                </CardTitle>
-                                            </CardHeader>
-                                            <CardContent>
-                                                <p className="text-gray-700">{selectedOrder.notes}</p>
-                                            </CardContent>
-                                        </Card>
-                                    )}
                                 </div>
 
                                 {/* Order Info Sidebar */}
@@ -1097,20 +1038,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                                             <div>
                                                 <p className="font-medium">{selectedOrder.customer_name}</p>
                                             </div>
-
-                                            {selectedOrder.customer_phone && (
-                                                <div className="text-sm">
-                                                    <span className="text-muted-foreground">Phone: </span>
-                                                    <span>{selectedOrder.customer_phone}</span>
-                                                </div>
-                                            )}
-
-                                            {selectedOrder.customer_email && (
-                                                <div className="text-sm">
-                                                    <span className="text-muted-foreground">Email: </span>
-                                                    <span>{selectedOrder.customer_email}</span>
-                                                </div>
-                                            )}
                                         </CardContent>
                                     </Card>
 
@@ -1161,6 +1088,8 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                             </div>
                         )}
 
+                        {printMessage && <p className="text-sm text-muted-foreground">{printMessage}</p>}
+
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
                                 Close
@@ -1195,28 +1124,13 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                             </div>
 
                             <div>
-                                <Label htmlFor="edit_customer_phone">Phone Number</Label>
-                                <Input
-                                    id="edit_customer_phone"
-                                    value={formData.customer_phone}
-                                    onChange={(e) => handleInputChange('customer_phone', e.target.value)}
-                                />
-                            </div>
-
-                            <div>
-                                <Label htmlFor="edit_customer_email">Email</Label>
-                                <Input
-                                    id="edit_customer_email"
-                                    type="email"
-                                    value={formData.customer_email}
-                                    onChange={(e) => handleInputChange('customer_email', e.target.value)}
-                                />
-                            </div>
-
-                            <div>
                                 <Label htmlFor="edit_status">Order Status *</Label>
-                                <Select value={formData.status} onValueChange={(value) => handleInputChange('status', value)}>
-                                    <SelectTrigger>
+                                <Select
+                                    value={formData.status}
+                                    onValueChange={(value) => handleInputChange('status', value)}
+                                    disabled={selectedOrder?.status === 'cancelled'}
+                                >
+                                    <SelectTrigger id="edit_status">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -1225,17 +1139,12 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                                         <SelectItem value="cancelled">Cancelled</SelectItem>
                                     </SelectContent>
                                 </Select>
+                                {selectedOrder?.status === 'cancelled' && (
+                                    <p className="mt-1 text-sm text-muted-foreground">A cancelled order is final and can only be deleted.</p>
+                                )}
                             </div>
 
-                            <div>
-                                <Label htmlFor="edit_notes">Notes</Label>
-                                <Textarea
-                                    id="edit_notes"
-                                    value={formData.notes}
-                                    onChange={(e) => handleInputChange('notes', e.target.value)}
-                                    rows={3}
-                                />
-                            </div>
+                            {errors.general && <p className="text-sm text-red-600">{errors.general}</p>}
                         </div>
 
                         <DialogFooter>
@@ -1259,6 +1168,8 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                                 undone.
                             </DialogDescription>
                         </DialogHeader>
+
+                        {errors.general && <p className="text-sm text-red-600">{errors.general}</p>}
 
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setIsDeleteModalOpen(false)} disabled={isLoading}>

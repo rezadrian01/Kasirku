@@ -37,3 +37,14 @@ test('infinite scroll requests beyond page 1 return json', function () {
     $response->assertOk();
     $response->assertJsonStructure(['products', 'pagination']);
 });
+
+test('menu search returns the first page of matches as JSON, even past the first page of all products', function () {
+    Product::factory()->create(['name' => 'Kopi Susu']);
+    Product::factory()->count(15)->create(); // newer products push Kopi Susu off page 1
+
+    $response = $this->getJson('/?page=1&search=Kopi', ['X-Requested-With' => 'XMLHttpRequest']);
+
+    $response->assertOk();
+    expect(collect($response->json('products'))->pluck('name')->all())->toBe(['Kopi Susu']);
+    expect($response->json('pagination.has_more_pages'))->toBeFalse();
+});

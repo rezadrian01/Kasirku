@@ -65,25 +65,13 @@ export default function CustomerIndex({ products: initialProducts, categories, p
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    // Filter products based on search term and category
-    const filteredProducts = products.filter((product) => {
-        const matchesSearch =
-            product.name.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-            product.category?.name.toLowerCase().includes(debouncedSearchTerm.toLowerCase());
-        const matchesCategory = categoryFilter === 'all' || product.category_id.toString() === categoryFilter;
-        return matchesSearch && matchesCategory;
-    });
+    // The server applies search and category filters, so the loaded list is already filtered.
+    const filteredProducts = products;
 
-    // Load more products function
-    const loadMoreProducts = useCallback(async () => {
-        if (isLoadingMore || !hasMorePages) return;
-
-        setIsLoadingMore(true);
-
-        try {
-            const params = new URLSearchParams({
-                page: (currentPage + 1).toString(),
-            });
+    // Fetch one page of products matching the current search and category.
+    const fetchProductsPage = useCallback(
+        async (page: number) => {
+            const params = new URLSearchParams({ page: page.toString() });
 
             if (debouncedSearchTerm) {
                 params.append('search', debouncedSearchTerm);
@@ -100,19 +88,33 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                 },
             });
 
-            if (response.ok) {
-                const data = await response.json();
-
-                setProducts((prev) => [...prev, ...data.products]);
-                setCurrentPage(data.pagination.current_page);
-                setHasMorePages(data.pagination.has_more_pages);
+            if (!response.ok) {
+                throw new Error(`Failed to load products: ${response.status}`);
             }
+
+            return response.json();
+        },
+        [debouncedSearchTerm, categoryFilter],
+    );
+
+    // Load more products function
+    const loadMoreProducts = useCallback(async () => {
+        if (isLoadingMore || !hasMorePages) return;
+
+        setIsLoadingMore(true);
+
+        try {
+            const data = await fetchProductsPage(currentPage + 1);
+
+            setProducts((prev) => [...prev, ...data.products]);
+            setCurrentPage(data.pagination.current_page);
+            setHasMorePages(data.pagination.has_more_pages);
         } catch (error) {
             console.error('Failed to load more products:', error);
         } finally {
             setIsLoadingMore(false);
         }
-    }, [currentPage, hasMorePages, isLoadingMore, debouncedSearchTerm, categoryFilter]);
+    }, [currentPage, hasMorePages, isLoadingMore, fetchProductsPage]);
 
     // Intersection Observer for infinite scroll
     useEffect(() => {
@@ -139,13 +141,34 @@ export default function CustomerIndex({ products: initialProducts, categories, p
         };
     }, [loadMoreProducts, hasMorePages, isLoadingMore]);
 
-    // Reset pagination when search or filter changes
+    // When the search or category changes, reload the first page of matching
+    // products from the server. Skipped while no filter is set, since the
+    // initial props already hold that page.
+    const isFiltering = debouncedSearchTerm !== '' || (categoryFilter !== '' && categoryFilter !== 'all');
+    const hasFiltered = useRef(false);
     useEffect(() => {
-        // Reset products to initial when filtering
-        setProducts(initialProducts);
-        setCurrentPage(1);
-        setHasMorePages(pagination?.has_more_pages || false);
-    }, [debouncedSearchTerm, categoryFilter, initialProducts, pagination]);
+        if (!isFiltering && !hasFiltered.current) return;
+        hasFiltered.current = true;
+
+        let cancelled = false;
+        setIsLoadingMore(true);
+
+        fetchProductsPage(1)
+            .then((data) => {
+                if (cancelled) return;
+                setProducts(data.products);
+                setCurrentPage(data.pagination.current_page);
+                setHasMorePages(data.pagination.has_more_pages);
+            })
+            .catch((error) => console.error(error))
+            .finally(() => {
+                if (!cancelled) setIsLoadingMore(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [fetchProductsPage, isFiltering]);
 
     // Format currency
     const formatCurrency = (amount: number) => {
@@ -284,6 +307,7 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                                                             variant="outline"
                                                             size="icon"
                                                             className="h-8 w-8"
+                                                            aria-label={`Kurangi ${item.product.name}`}
                                                             onClick={() => updateCartItemQuantity(item.product.id, item.quantity - 1)}
                                                         >
                                                             <Minus className="h-4 w-4" />
@@ -295,6 +319,7 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                                                             variant="outline"
                                                             size="icon"
                                                             className="h-8 w-8"
+                                                            aria-label={`Tambah ${item.product.name}`}
                                                             onClick={() => updateCartItemQuantity(item.product.id, item.quantity + 1)}
                                                         >
                                                             <Plus className="h-4 w-4" />
@@ -304,6 +329,7 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                                                             variant="destructive"
                                                             size="icon"
                                                             className="h-8 w-8"
+                                                            aria-label={`Hapus ${item.product.name} dari keranjang`}
                                                             onClick={() => removeFromCart(item.product.id)}
                                                         >
                                                             <Trash2 className="h-4 w-4" />
@@ -416,6 +442,7 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                                             <Button
                                                 variant="outline"
                                                 size="icon"
+                                                aria-label={`Kurangi ${product.name}`}
                                                 onClick={() => updateCartItemQuantity(product.id, quantityInCart - 1)}
                                             >
                                                 <Minus className="h-4 w-4" />
@@ -426,6 +453,7 @@ export default function CustomerIndex({ products: initialProducts, categories, p
                                             <Button
                                                 variant="outline"
                                                 size="icon"
+                                                aria-label={`Tambah ${product.name}`}
                                                 onClick={() => updateCartItemQuantity(product.id, quantityInCart + 1)}
                                             >
                                                 <Plus className="h-4 w-4" />

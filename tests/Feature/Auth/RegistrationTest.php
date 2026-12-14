@@ -40,9 +40,10 @@ test('registered users are not admins and cannot reach the admin area', function
     // Unverified, so first bounced to the verification notice...
     $this->get('/admin/dashboard')->assertRedirect(route('verification.notice'));
 
-    // ...and still forbidden once verified, because they are not an admin.
+    // ...and once verified, signed out because they are not an admin.
     $user->markEmailAsVerified();
-    $this->actingAs($user->fresh())->get('/admin/dashboard')->assertForbidden();
+    $this->actingAs($user->fresh())->get('/admin/dashboard')->assertRedirect(route('login'));
+    $this->assertGuest();
 });
 
 test('is_admin cannot be mass assigned through registration', function () {
