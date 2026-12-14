@@ -225,7 +225,7 @@ export default function CheckoutIndex() {
                 <div className="container mx-auto px-4 py-4">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                            <Button variant="ghost" size="icon" onClick={goBack}>
+                            <Button variant="ghost" size="icon" aria-label="Kembali ke menu" onClick={goBack}>
                                 <ArrowLeft className="h-5 w-5" />
                             </Button>
                             <div>

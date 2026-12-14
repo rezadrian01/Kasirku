@@ -114,11 +114,35 @@ test('a cancelled order can be deleted', function () {
     $this->assertDatabaseMissing('orders', ['id' => $order->id]);
 });
 
-test('non-admin users are forbidden from the admin area', function () {
+test('non-admin users are signed out and sent to login with an explanation', function () {
     $this->actingAs(User::factory()->create());
 
-    $this->get('/admin/orders')->assertForbidden();
-    $this->get('/admin/dashboard')->assertForbidden();
+    $this->get('/admin/dashboard')
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'This account does not have access to the admin area.']);
+
+    $this->assertGuest();
+});
+
+test('non-admin JSON requests to the admin area get a 403', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->getJson('/admin/orders')->assertForbidden();
+});
+
+test('orders list marks Midtrans orders as customer orders and the rest as admin orders', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $online = Order::factory()->create();
+    \App\Models\Payment::factory()->create(['order_id' => $online->id, 'payment_method' => 'midtrans']);
+    $walkIn = Order::factory()->create();
+    \App\Models\Payment::factory()->create(['order_id' => $walkIn->id, 'payment_method' => 'cash']);
+
+    $orders = collect($this->getJson('/admin/orders')->json('orders.data'))->keyBy('id');
+
+    expect($orders[$online->id]['order_type'])->toBe('customer');
+    expect($orders[$walkIn->id]['order_type'])->toBe('admin');
+    expect($orders[$online->id])->not->toHaveKeys(['customer_phone', 'customer_email', 'notes']);
 });
 
 test('admin order totals round tax the same way as checkout', function () {

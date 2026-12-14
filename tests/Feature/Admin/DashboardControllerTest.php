@@ -53,7 +53,7 @@ test('dashboard ranks top products by quantity sold', function () {
     $popular = Product::factory()->create(['name' => 'Popular Item', 'price' => 5000]);
     $niche = Product::factory()->create(['name' => 'Niche Item', 'price' => 50000]);
 
-    $order = Order::factory()->create();
+    $order = Order::factory()->create(['status' => 'completed']);
     OrderItems::factory()->create([
         'order_id' => $order->id,
         'product_id' => $popular->id,
@@ -145,4 +145,26 @@ test('dashboard breaks orders down by status for the chart', function () {
         ->where('ordersByStatus.1', ['status' => 'completed', 'label' => 'Completed', 'count' => 2])
         ->where('ordersByStatus.2', ['status' => 'cancelled', 'label' => 'Cancelled', 'count' => 0])
     );
+});
+
+test('top products ignore items from cancelled orders', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $sold = Product::factory()->create(['name' => 'Sold Item']);
+    $neverSold = Product::factory()->create(['name' => 'Cancelled Item']);
+
+    OrderItems::factory()->create([
+        'order_id' => Order::factory()->create(['status' => 'completed'])->id,
+        'product_id' => $sold->id,
+        'quantity' => 1,
+    ]);
+    OrderItems::factory()->create([
+        'order_id' => Order::factory()->create(['status' => 'cancelled'])->id,
+        'product_id' => $neverSold->id,
+        'quantity' => 50,
+    ]);
+
+    $this->get('/admin/dashboard')->assertInertia(fn ($page) => $page
+        ->has('topProducts', 1)
+        ->where('topProducts.0.name', 'Sold Item'));
 });

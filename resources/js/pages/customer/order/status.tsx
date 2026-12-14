@@ -91,6 +91,16 @@ export default function OrderStatus({ order: initialOrder }: Props) {
 
     // Get status info
     const getStatusInfo = () => {
+        // The kitchen only starts on an order once it has been paid.
+        if (order.status === 'pending' && order.payment?.status !== 'completed') {
+            return {
+                icon: <Clock className="h-8 w-8 text-yellow-500" />,
+                title: 'Menunggu Pembayaran',
+                description: 'Pesanan Anda akan diproses setelah pembayaran kami terima.',
+                color: 'border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-950',
+            };
+        }
+
         switch (order.status) {
             case 'pending':
                 return {
@@ -134,7 +144,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
                 <div className="container mx-auto px-4 py-4">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                            <Button variant="ghost" size="icon" onClick={goHome}>
+                            <Button variant="ghost" size="icon" aria-label="Kembali ke beranda" onClick={goHome}>
                                 <ArrowLeft className="h-5 w-5" />
                             </Button>
                             <div>
@@ -162,7 +172,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
                                 <p className="text-muted-foreground">{statusInfo.description}</p>
                                 {order.status === 'pending' && (
                                     <p className="mt-2 text-sm text-muted-foreground">
-                                        💡 Halaman ini akan otomatis diperbarui. Anda juga dapat me-refresh secara manual.
+                                        Halaman ini akan otomatis diperbarui. Anda juga dapat me-refresh secara manual.
                                     </p>
                                 )}
                             </div>
@@ -276,9 +286,7 @@ export default function OrderStatus({ order: initialOrder }: Props) {
                             <p className="text-sm text-muted-foreground">
                                 Simpan halaman ini sebagai bukti pesanan Anda. Tunjukkan kepada kasir saat mengambil pesanan.
                             </p>
-                            {order.status === 'completed' && (
-                                <p className="mt-2 text-sm font-medium text-green-600">✅ Pesanan siap diambil di kasir</p>
-                            )}
+                            {order.status === 'completed' && <p className="mt-2 text-sm font-medium text-green-600">Pesanan siap diambil di kasir</p>}
                         </CardContent>
                     </Card>
                 </div>

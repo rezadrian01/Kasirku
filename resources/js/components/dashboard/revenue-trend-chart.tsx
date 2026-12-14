@@ -93,8 +93,10 @@ export function RevenueTrendChart({ data }: { data: RevenuePoint[] }) {
                             if (index !== lastIndex || typeof x !== 'number' || typeof y !== 'number' || typeof value !== 'number') {
                                 return null;
                             }
+                            // The last point sits on the chart's right edge, so anchor the
+                            // label's end there to keep it from being clipped.
                             return (
-                                <text x={x} y={y - 12} textAnchor="middle" className="fill-foreground text-xs font-medium">
+                                <text x={x} y={y - 12} textAnchor="end" className="fill-foreground text-xs font-medium">
                                     {formatCompactCurrency(value)}
                                 </text>
                             );

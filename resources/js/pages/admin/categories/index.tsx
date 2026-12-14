@@ -42,6 +42,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState<CategoryWithCount | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [nameError, setNameError] = useState<string | null>(null);
 
     const [formData, setFormData] = useState<CategoryFormData>({
         name: '',
@@ -60,6 +61,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
         setFormData({
             name: '',
         });
+        setNameError(null);
     };
 
     // Handle form input changes
@@ -73,6 +75,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
     // Handle create category
     const handleCreate = async () => {
         setIsLoading(true);
+        setNameError(null);
 
         router.post(
             '/admin/categories',
@@ -84,6 +87,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                     setIsCreateModalOpen(false);
                     resetForm();
                 },
+                onError: (errors) => setNameError(errors.name ?? 'Failed to save category'),
                 onFinish: () => {
                     setIsLoading(false);
                 },
@@ -96,6 +100,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
         if (!selectedCategory) return;
 
         setIsLoading(true);
+        setNameError(null);
 
         router.put(
             `/admin/categories/${selectedCategory.id}`,
@@ -108,6 +113,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                     setSelectedCategory(null);
                     resetForm();
                 },
+                onError: (errors) => setNameError(errors.name ?? 'Failed to save category'),
                 onFinish: () => {
                     setIsLoading(false);
                 },
@@ -138,6 +144,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
         setFormData({
             name: category.name,
         });
+        setNameError(null);
         setIsEditModalOpen(true);
     };
 
@@ -191,7 +198,9 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                                         onChange={(e) => handleInputChange('name', e.target.value)}
                                         placeholder="Enter category name"
                                         autoFocus
+                                        aria-invalid={nameError ? true : undefined}
                                     />
+                                    {nameError && <p className="text-sm text-red-600">{nameError}</p>}
                                 </div>
                             </div>
 
@@ -258,7 +267,7 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                                     </div>
 
                                     {category.products_count > 0 && (
-                                        <p className="rounded bg-amber-50 p-2 text-xs text-amber-600">⚠️ Cannot delete category with products</p>
+                                        <p className="rounded bg-amber-50 p-2 text-xs text-amber-600">Cannot delete category with products</p>
                                     )}
                                 </div>
                             </CardContent>
@@ -333,7 +342,9 @@ export default function CategoriesIndex({ categories: initialCategories }: Props
                                     onChange={(e) => handleInputChange('name', e.target.value)}
                                     placeholder="Enter category name"
                                     autoFocus
+                                    aria-invalid={nameError ? true : undefined}
                                 />
+                                {nameError && <p className="text-sm text-red-600">{nameError}</p>}
                             </div>
                         </div>
 

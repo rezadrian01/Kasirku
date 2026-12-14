@@ -40,12 +40,10 @@ class OrderController extends Controller
       return [
         'id' => $order->id,
         'customer_name' => $order->customer_name,
-        'customer_phone' => null, // Not stored in database
-        'customer_email' => null, // Not stored in database
         'total_amount' => $order->payment->amount ?? 0,
         'status' => $order->status,
-        'order_type' => 'admin', // Since these are admin-created orders
-        'notes' => null, // Not stored in database
+        // Customer orders are paid online through Midtrans; staff enter cash/digital ones.
+        'order_type' => ($order->payment?->payment_method === 'midtrans') ? 'customer' : 'admin',
         'created_at' => $order->created_at,
         'order_items' => $order->orderItems->map(function ($item) {
           return [
