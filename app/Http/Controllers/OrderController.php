@@ -9,6 +9,8 @@ use App\Models\Product;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use App\Support\OrderTotals;
 
 class OrderController extends Controller
 {
@@ -17,99 +19,83 @@ class OrderController extends Controller
    */
   public function index(Request $request)
   {
-    try {
-      $query = Order::with(['orderItems.product.photos', 'payment'])
-        ->orderBy('created_at', 'desc');
+    $query = Order::with(['orderItems.product.photos', 'payment'])
+      ->orderBy('created_at', 'desc');
 
-      // Filter by status if provided
-      if ($request->has('status') && $request->status !== '') {
-        $query->where('status', $request->status);
-      }
+    // Filter by status if provided
+    if ($request->has('status') && $request->status !== '') {
+      $query->where('status', $request->status);
+    }
 
-      // Search by customer name or order ID
-      if ($request->has('search') && $request->search !== '') {
-        $search = $request->search;
-        $query->where(function ($q) use ($search) {
-          $q->where('customer_name', 'like', "%{$search}%")
-            ->orWhere('id', 'like', "%{$search}%");
-        });
-      }
-
-      $orders = $query->paginate(10)->through(function ($order) {
-        return [
-          'id' => $order->id,
-          'customer_name' => $order->customer_name,
-          'customer_phone' => null, // Not stored in database
-          'customer_email' => null, // Not stored in database
-          'total_amount' => $order->payment->amount ?? 0,
-          'status' => $order->status,
-          'order_type' => 'admin', // Since these are admin-created orders
-          'notes' => null, // Not stored in database
-          'created_at' => $order->created_at,
-          'order_items' => $order->orderItems->map(function ($item) {
-            return [
-              'id' => $item->id,
-              'product' => [
-                'id' => $item->product->id,
-                'name' => $item->product->name,
-                'photos' => $item->product->photos->map(function ($photo) {
-                  return [
-                    'id' => $photo->id,
-                    'url' => $photo->url
-                  ];
-                })
-              ],
-              'quantity' => $item->quantity,
-              'price' => $item->price,
-              'subtotal' => $item->subtotal
-            ];
-          }),
-          'payment' => [
-            'id' => $order->payment->id ?? 0,
-            'method' => $order->payment->payment_method ?? 'cash',
-            'status' => $order->payment->status ?? 'completed',
-            'amount' => $order->payment->amount ?? 0,
-            'transaction_id' => $order->payment->transaction_id ?? '',
-            'paid_at' => $order->payment->paid_at ?? null
-          ]
-        ];
+    // Search by customer name or order ID
+    if ($request->has('search') && $request->search !== '') {
+      $search = $request->search;
+      $query->where(function ($q) use ($search) {
+        $q->where('customer_name', 'like', "%{$search}%")
+          ->orWhere('id', 'like', "%{$search}%");
       });
+    }
 
-      $products = Product::with('photos')->get();
+    $orders = $query->paginate(10)->through(function ($order) {
+      return [
+        'id' => $order->id,
+        'customer_name' => $order->customer_name,
+        'customer_phone' => null, // Not stored in database
+        'customer_email' => null, // Not stored in database
+        'total_amount' => $order->payment->amount ?? 0,
+        'status' => $order->status,
+        'order_type' => 'admin', // Since these are admin-created orders
+        'notes' => null, // Not stored in database
+        'created_at' => $order->created_at,
+        'order_items' => $order->orderItems->map(function ($item) {
+          return [
+            'id' => $item->id,
+            'product' => [
+              'id' => $item->product->id,
+              'name' => $item->product->name,
+              'photos' => $item->product->photos->map(function ($photo) {
+                return [
+                  'id' => $photo->id,
+                  'url' => $photo->url
+                ];
+              })
+            ],
+            'quantity' => $item->quantity,
+            'price' => $item->price,
+            'subtotal' => $item->subtotal
+          ];
+        }),
+        'payment' => [
+          'id' => $order->payment->id ?? 0,
+          'method' => $order->payment->payment_method ?? 'cash',
+          'status' => $order->payment->status ?? 'completed',
+          'amount' => $order->payment->amount ?? 0,
+          'transaction_id' => $order->payment->transaction_id ?? '',
+          'paid_at' => $order->payment->paid_at ?? null
+        ]
+      ];
+    });
 
-      // Return JSON for AJAX requests (infinite scroll). Inertia visits also
-      // set X-Requested-With via axios, so exclude them explicitly or every
-      // Inertia navigation to this page would get raw JSON instead of a
-      // proper Inertia response.
-      if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest')) {
-        return response()->json([
-          'orders' => $orders,
-          'products' => $products,
-          'filters' => $request->only(['status', 'search'])
-        ]);
-      }
+    $products = Product::with('photos')->get();
 
-      return Inertia::render('admin/orders/index', [
+    // Return JSON for AJAX requests (infinite scroll). Inertia visits also
+    // set X-Requested-With via axios, so exclude them explicitly or every
+    // Inertia navigation to this page would get raw JSON instead of a
+    // proper Inertia response.
+    if (!$request->header('X-Inertia') && ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest')) {
+      return response()->json([
         'orders' => $orders,
         'products' => $products,
         'filters' => $request->only(['status', 'search'])
       ]);
-    } catch (\Exception $e) {
-      dd('Error: ' . $e->getMessage(), $e->getTraceAsString());
     }
-  }
-  /**
-   * Show the form for creating a new order.
-   */
-  public function create()
-  {
-    // $products = Product::with('photos')->where('is_active', true)->get();
 
-    // return Inertia::render('admin/orders/create', [
-    //   'products' => $products
-    // ]);
+    return Inertia::render('admin/orders/index', [
+      'orders' => $orders,
+      'products' => $products,
+      'filters' => $request->only(['status', 'search'])
+    ]);
   }
-
   /**
    * Store a newly created order in storage.
    */
@@ -145,9 +131,7 @@ class OrderController extends Controller
         ];
       }
 
-      // Add tax
-      $taxAmount = $subtotalAmount * config('pos.tax_rate');
-      $totalAmount = $subtotalAmount + $taxAmount;
+      $totals = OrderTotals::fromSubtotal($subtotalAmount);
 
       // Create order
       $order = Order::create([
@@ -168,9 +152,9 @@ class OrderController extends Controller
       }
 
       // Create payment record
-      $payment = Payment::create([
+      Payment::create([
         'order_id' => $order->id,
-        'amount' => $totalAmount,
+        'amount' => $totals->total,
         'payment_method' => $request->payment_method,
         'status' => 'completed', // Admin orders are automatically completed
         'transaction_id' => 'ADMIN-' . time() . '-' . $order->id,
@@ -192,45 +176,10 @@ class OrderController extends Controller
       return redirect()->route('orders.index')->with('success', 'Order berhasil dibuat!');
     } catch (\Exception $e) {
       DB::rollback();
+      Log::error('Admin order creation failed', ['error' => $e->getMessage()]);
 
-      // Return JSON error for AJAX requests
-      if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
-        return response()->json([
-          'success' => false,
-          'message' => 'Gagal membuat order: ' . $e->getMessage(),
-          'errors' => ['general' => $e->getMessage()]
-        ], 422);
-      }
-
-      return redirect()->back()->withErrors(['error' => 'Gagal membuat order: ' . $e->getMessage()]);
+      return $this->failure($request, 'Gagal membuat order. Silakan coba lagi.');
     }
-  }
-
-  /**
-   * Display the specified order.
-   */
-  public function show(Order $order)
-  {
-    $order->load(['orderItems.product.photos', 'payment']);
-
-    return Inertia::render('admin/orders/show', [
-      'order' => $order,
-      'printReceipt' => session('print_receipt', false)
-    ]);
-  }
-
-  /**
-   * Show the form for editing the specified order.
-   */
-  public function edit(Order $order)
-  {
-    $order->load(['orderItems.product', 'payment']);
-    $products = Product::with('photos')->get();
-
-    return Inertia::render('admin/orders/edit', [
-      'order' => $order,
-      'products' => $products
-    ]);
   }
 
   /**
@@ -242,6 +191,10 @@ class OrderController extends Controller
       'customer_name' => 'required|string|max:255',
       'status' => 'required|in:pending,completed,cancelled',
     ]);
+
+    if (! $this->canTransition($order->status, $request->status)) {
+      return $this->failure($request, 'Order yang sudah dibatalkan tidak bisa diubah statusnya.');
+    }
 
     $order->update([
       'customer_name' => $request->customer_name,
@@ -297,49 +250,10 @@ class OrderController extends Controller
         ->with('success', 'Order berhasil dihapus!');
     } catch (\Exception $e) {
       DB::rollback();
+      Log::error('Order deletion failed', ['order_id' => $order->id, 'error' => $e->getMessage()]);
 
-      // Return JSON error for AJAX requests
-      if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
-        return response()->json([
-          'success' => false,
-          'message' => 'Gagal menghapus order: ' . $e->getMessage(),
-          'errors' => ['general' => $e->getMessage()]
-        ], 422);
-      }
-
-      return back()->withErrors(['error' => 'Gagal menghapus order: ' . $e->getMessage()]);
+      return $this->failure($request, 'Gagal menghapus order. Silakan coba lagi.');
     }
-  }
-
-  /**
-   * Print receipt for the order.
-   */
-  public function printReceipt(Order $order)
-  {
-    $order->load(['orderItems.product', 'payment']);
-
-    // Prepare data for print endpoint
-    $items = $order->orderItems->map(function ($item) {
-      return [
-        'name' => $item->product->name,
-        'quantity' => $item->quantity,
-        'price' => $item->price,
-        'subtotal' => $item->subtotal
-      ];
-    });
-
-    $printData = [
-      'customer_name' => $order->customer_name,
-      'customer_phone' => $order->customer_phone,
-      'items' => $items,
-      'total_amount' => $order->total_amount,
-      'payment_method' => $order->payment->method,
-      'order_date' => $order->created_at->format('d/m/Y H:i'),
-      'order_id' => $order->id
-    ];
-
-    // Redirect to print endpoint with query parameters
-    return redirect()->route('print.index', $printData);
   }
 
   /**
@@ -351,11 +265,40 @@ class OrderController extends Controller
       'status' => 'required|in:pending,completed,cancelled'
     ]);
 
+    if (! $this->canTransition($order->status, $request->status)) {
+      return response()->json([
+        'success' => false,
+        'message' => 'Order yang sudah dibatalkan tidak bisa diubah statusnya.',
+      ], 422);
+    }
+
     $order->update(['status' => $request->status]);
 
     return response()->json([
       'success' => true,
       'message' => 'Status order berhasil diupdate!'
     ]);
+  }
+
+  /**
+   * A cancelled order is final (it can only be deleted); any other status
+   * may move freely so staff can correct mistakes.
+   */
+  private function canTransition(string $from, string $to): bool
+  {
+    return $from === $to || $from !== 'cancelled';
+  }
+
+  private function failure(Request $request, string $message)
+  {
+    if ($request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+      return response()->json([
+        'success' => false,
+        'message' => $message,
+        'errors' => ['general' => $message],
+      ], 422);
+    }
+
+    return back()->withErrors(['error' => $message]);
   }
 }

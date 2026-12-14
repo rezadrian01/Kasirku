@@ -16,6 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // Midtrans posts payment notifications server-to-server without a CSRF
+        // token. The handler re-fetches the status from Midtrans' API, so the
+        // payload itself is never trusted.
+        $middleware->validateCsrfTokens(except: ['checkout/notification']);
+
+        $middleware->alias([
+            'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+        ]);
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,

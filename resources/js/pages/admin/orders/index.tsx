@@ -610,13 +610,6 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
 
     // Handle print order
     const handlePrint = async (order: Order) => {
-        const items =
-            order.order_items?.map((item) => ({
-                name: item.product?.name || 'Unknown Product',
-                quantity: item.quantity,
-                price: item.price,
-            })) || [];
-
         const paid = order.payment?.amount || order.total_amount || 0;
 
         try {
@@ -631,7 +624,7 @@ export default function OrdersIndex({ orders, products, filters }: Props) {
                     'X-Requested-With': 'XMLHttpRequest',
                 },
                 body: JSON.stringify({
-                    items: items,
+                    order_id: order.id,
                     paid: paid,
                 }),
             });

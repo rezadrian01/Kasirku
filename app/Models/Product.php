@@ -13,7 +13,7 @@ class Product extends Model
     /** @use HasFactory<\Database\Factories\ProductFactory> */
     use HasFactory;
     use HasUuids;
-    protected $guarded = ['id', 'created_at', 'updated_at'];
+    protected $fillable = ['name', 'category_id', 'price'];
 
     public function category(): BelongsTo
     {

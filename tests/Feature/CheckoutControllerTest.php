@@ -39,7 +39,7 @@ test('checkout creates order, order items and a pending payment', function () {
     $response->assertJsonStructure(['snap_token', 'order_id', 'payment_id']);
     $response->assertJson(['snap_token' => 'snap-token-123']);
 
-    $order = Order::findOrFail($response->json('order_id'));
+    $order = Order::where('public_id', $response->json('order_id'))->firstOrFail();
     expect($order->customer_name)->toBe('Budi');
     expect($order->table_number)->toBe(5);
     expect($order->status)->toBe('pending');
@@ -71,7 +71,7 @@ test('checkout rounds fractional tax to whole IDR instead of truncating', functi
 
     $response->assertOk();
 
-    $order = Order::findOrFail($response->json('order_id'));
+    $order = Order::where('public_id', $response->json('order_id'))->firstOrFail();
     $expectedTax = round(33333 * config('pos.tax_rate'));
 
     expect((float) $order->payment->amount)->toBe(33333 + $expectedTax);
@@ -108,4 +108,120 @@ test('midtrans expire status marks payment failed and cancels the order', functi
 
     expect($payment->fresh()->status)->toBe('failed');
     expect($order->fresh()->status)->toBe('cancelled');
+});
+
+test('midtrans notification route accepts posts without a CSRF token', function () {
+    // Re-enable CSRF checking that the test suite normally bypasses.
+    $this->withMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
+
+    $order = Order::factory()->create(['status' => 'pending']);
+    Payment::factory()->create([
+        'order_id' => $order->id,
+        'status' => 'pending',
+        'transaction_id' => 'KASIR-WEBHOOK',
+    ]);
+
+    $notification = new class {
+        public $transaction_status = 'settlement';
+        public $payment_type = 'qris';
+        public $order_id = 'KASIR-WEBHOOK';
+        public $fraud_status = null;
+    };
+    $mock = Mockery::mock(MidtransService::class);
+    $mock->shouldReceive('notification')->andReturn($notification);
+    app()->instance(MidtransService::class, $mock);
+
+    $this->postJson('/checkout/notification', ['order_id' => 'KASIR-WEBHOOK'])
+        ->assertOk()
+        ->assertJson(['status' => 'success']);
+
+    expect($order->payment->fresh()->status)->toBe('completed');
+});
+
+test('late failure notifications do not undo a completed payment', function () {
+    $order = Order::factory()->create(['status' => 'pending']);
+    $payment = Payment::factory()->create([
+        'order_id' => $order->id,
+        'status' => 'pending',
+        'transaction_id' => 'KASIR-IDEMP',
+    ]);
+    $controller = app(CheckoutController::class);
+
+    $controller->applyTransactionStatus('settlement', 'qris', 'KASIR-IDEMP', null);
+    $paidAt = $payment->fresh()->paid_at;
+
+    $controller->applyTransactionStatus('expire', 'qris', 'KASIR-IDEMP', null);
+    $controller->applyTransactionStatus('settlement', 'qris', 'KASIR-IDEMP', null);
+
+    expect($payment->fresh()->status)->toBe('completed');
+    expect($payment->fresh()->paid_at->equalTo($paidAt))->toBeTrue();
+    expect($order->fresh()->status)->toBe('pending');
+});
+
+test('a failed payment does not cancel an order staff already completed', function () {
+    $order = Order::factory()->create(['status' => 'completed']);
+    Payment::factory()->create([
+        'order_id' => $order->id,
+        'status' => 'pending',
+        'transaction_id' => 'KASIR-DONE',
+    ]);
+
+    app(CheckoutController::class)->applyTransactionStatus('cancel', 'qris', 'KASIR-DONE', null);
+
+    expect($order->fresh()->status)->toBe('completed');
+});
+
+test('customer order pages are reached by public id, not sequential id', function () {
+    $order = Order::factory()->create();
+
+    $this->get("/order/{$order->id}/status")->assertNotFound();
+    $this->get("/order/{$order->id}/check")->assertNotFound();
+    $this->get('/order/' . \Illuminate\Support\Str::uuid() . '/check')->assertNotFound();
+
+    $this->getJson("/order/{$order->public_id}/check")
+        ->assertOk()
+        ->assertJsonPath('order.id', $order->id);
+});
+
+test('checkout uses an unguessable midtrans order id', function () {
+    fakeMidtransService();
+    $product = Product::factory()->create(['price' => 10000]);
+
+    $response = $this->postJson('/checkout/process', [
+        'customer_name' => 'Ani',
+        'table_number' => 2,
+        'cart' => [['product' => ['id' => $product->id], 'quantity' => 1]],
+    ])->assertOk();
+
+    $order = Order::where('public_id', $response->json('order_id'))->firstOrFail();
+    expect($order->payment->transaction_id)->toBe('KASIR-' . $order->public_id);
+});
+
+test('a midtrans outage cancels the order and hides the internal error', function () {
+    $mock = Mockery::mock(MidtransService::class);
+    $mock->shouldReceive('createSnapToken')->andThrow(new Exception('secret server key rejected'));
+    app()->instance(MidtransService::class, $mock);
+    $product = Product::factory()->create();
+
+    $response = $this->postJson('/checkout/process', [
+        'customer_name' => 'Ani',
+        'table_number' => 2,
+        'cart' => [['product' => ['id' => $product->id], 'quantity' => 1]],
+    ]);
+
+    $response->assertStatus(502);
+    expect($response->getContent())->not->toContain('secret server key');
+
+    $order = Order::latest('id')->firstOrFail();
+    expect($order->status)->toBe('cancelled');
+    expect($order->payment->status)->toBe('failed');
+});
+
+test('payment finish page resolves the midtrans order id to the public order id', function () {
+    $order = Order::factory()->create();
+    Payment::factory()->create(['order_id' => $order->id, 'transaction_id' => 'KASIR-' . $order->public_id]);
+
+    $this->get('/checkout/finish?order_id=KASIR-' . $order->public_id . '&transaction_status=settlement')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('order_id', $order->public_id));
 });
